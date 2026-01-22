@@ -1,0 +1,8 @@
+---
+- name: Deploy CNI plugin
+  hosts: control_plane[0]
+  become: yes
+  roles:
+    - cni
+  run_once: true
+

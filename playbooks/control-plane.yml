@@ -1,0 +1,7 @@
+---
+- name: Configure control-plane
+  hosts: control_plane
+  become: yes
+  roles:
+    - control-plane
+

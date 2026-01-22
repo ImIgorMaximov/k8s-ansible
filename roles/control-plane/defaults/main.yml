@@ -1,0 +1,2 @@
+control_plane_endpoint: "10.130.0.23:6443"
+pod_network_cidr: "10.244.0.0/16"

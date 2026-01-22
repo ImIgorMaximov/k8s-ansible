@@ -1,0 +1,7 @@
+---
+- name: Configure worker nodes
+  hosts: workers
+  become: yes
+  roles:
+    - worker
+

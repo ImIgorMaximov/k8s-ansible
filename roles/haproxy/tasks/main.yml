@@ -1,0 +1,62 @@
+---
+- name: Install HAProxy
+  apt:
+    name: haproxy
+    state: present
+    update_cache: yes
+
+- name: Gather control-plane nodes
+  set_fact:
+    cp_nodes: "{{ groups['control_plane'] }}"
+
+- name: Build HAProxy backend server entries with health checks
+  set_fact:
+    haproxy_backend_servers: |
+      {% for node in cp_nodes %}
+      server {{ node }} {{ hostvars[node]['ansible_host'] }}:6443 check inter 5s rise 2 fall 3
+      {% endfor %}
+
+- name: Deploy HAProxy configuration for Kubernetes API with failover
+  copy:
+    dest: /etc/haproxy/haproxy.cfg
+    content: |
+      global
+          log /dev/log    local0
+          log /dev/log    local1 notice
+          daemon
+          maxconn 4096
+
+      defaults
+          log     global
+          mode    tcp
+          option  tcplog
+          timeout connect 10s
+          timeout client  1m
+          timeout server  1m
+
+      frontend kubernetes-apis
+          bind *:6443
+          mode tcp
+          default_backend kubernetes-masters
+
+      backend kubernetes-masters
+          mode tcp
+          balance roundrobin
+          option ssl-hello-chk
+          {{ haproxy_backend_servers | indent(10) }}
+
+  notify:
+    - Restart HAProxy
+
+- name: Ensure HAProxy service is enabled and running
+  systemd:
+    name: haproxy
+    state: started
+    enabled: yes
+
+- name: Wait for HAProxy port 6443 to be available
+  wait_for:
+    host: "{{ ansible_host }}"
+    port: 6443
+    timeout: 30
+

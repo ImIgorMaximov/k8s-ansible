@@ -1,0 +1,47 @@
+---
+- name: Check kubelet
+  command: kubelet --version
+  register: kubelet_installed
+  ignore_errors: yes
+
+- name: Fail if kubelet not installed
+  fail:
+    msg: "Kubelet is not installed on this worker node."
+  when: kubelet_installed.failed
+
+- name: Get worker join command from first control-plane
+  command: kubeadm token create --print-join-command
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  run_once: true
+  register: worker_join_cmd
+
+- name: Join worker node to Kubernetes cluster
+  command: >
+    {{ worker_join_cmd.stdout }}
+    --cri-socket unix:///var/run/containerd/containerd.sock
+  args:
+    creates: /etc/kubernetes/kubelet.conf
+
+- name: Setup kubeconfig directory
+  file:
+    path: /root/.kube
+    state: directory
+    mode: 0700
+
+- name: Copy admin kubeconfig from first control-plane
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /root/.kube/config
+    remote_src: true
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  run_once: true
+
+- name: Label worker node
+  command: >
+    kubectl label node {{ ansible_hostname }}
+    node-role.kubernetes.io/worker= --overwrite
+  environment:
+    KUBECONFIG: /root/.kube/config
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  run_once: false
+

@@ -1,0 +1,21 @@
+- name: Install Kubernetes packages
+  ansible.builtin.apt:
+    name:
+      - kubelet
+      - kubeadm
+      - kubectl
+    state: present
+    allow_downgrade: true
+  tags:
+    - kubeadm
+
+- name: Hold Kubernetes packages
+  become: yes
+  shell: apt-mark hold kubelet kubeadm kubectl
+
+- name: Enable kubelet service
+  ansible.builtin.service:
+    name: kubelet
+    enabled: true
+  tags:
+    - kubeadm

@@ -1,0 +1,35 @@
+---
+- name: Ensure /root/.kube exists
+  file:
+    path: /root/.kube
+    state: directory
+    mode: 0700
+
+- name: Copy admin kubeconfig from first control-plane
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: /root/.kube/config
+    remote_src: true
+  delegate_to: "{{ groups['control_plane'][0] }}"
+  run_once: true
+
+- name: Install Calico CNI
+  command: >
+    kubectl apply -f https://docs.projectcalico.org/manifests/calico.yaml
+  environment:
+    KUBECONFIG: /root/.kube/config
+  register: calico_apply
+  changed_when: "'created' in calico_apply.stdout or 'configured' in calico_apply.stdout"
+
+- name: Wait for all Calico pods to be running
+  shell: >
+    kubectl get pods -n kube-system
+    -l k8s-app=calico-node
+    -o jsonpath='{.items[*].status.phase}'
+  register: calico_status
+  retries: 12
+  delay: 10
+  until: "'Running' in calico_status.stdout"
+  environment:
+    KUBECONFIG: /root/.kube/config
+
